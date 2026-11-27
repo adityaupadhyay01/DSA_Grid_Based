@@ -129,8 +129,9 @@ private:
 //    cannot assume: edge weights take exactly two values, 1000 and 1414. All
 //    f-values therefore lie on a bounded integer lattice, and under a
 //    consistent heuristic A* expands in non-decreasing f order, so every live
-//    key sits within a window of width C above the current minimum.
-//    Those are exactly Dial's preconditions.
+//    key sits within a window of width 2C above the current minimum (the
+//    derivation is in the class comment below). Those are exactly Dial's
+//    preconditions.
 // ---------------------------------------------------------------------------
 class BucketQueueOpenList : public OpenList {
 public:

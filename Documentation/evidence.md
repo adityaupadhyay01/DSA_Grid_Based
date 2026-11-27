@@ -134,12 +134,12 @@ while the planner was being built.
 
 | Artefact | File |
 |---|---|
-| Design book: layers, pseudocode, flowcharts, screen wireframes, complexity and test plan | `docs/DESIGN.md`, `docs/Drone_Planner_Design_Book.pdf` |
-| Full project documentation, sixteen sections | `docs/PROJECT_DOCUMENTATION.md` |
-| Base paper and the research gap, written out | `docs/RESEARCH_GAP.md` |
-| Measured benchmark data | `results.csv`, `runtime.png`, `expansions.png` |
-| Recorded console runs | `test_output.txt`, `mission_output.txt`, `scaling_output.txt` |
-| Phased build plan | `BUILD_PLAN.md` |
+| Design book: layers, pseudocode, flowcharts, screen wireframes, complexity and test plan | `Planning/DESIGN.md`, `Planning/Drone_Planner_Design_Book.pdf` |
+| Full project documentation, sixteen sections | `Planning/PROJECT_DOCUMENTATION.md` |
+| Base paper and the research gap, written out | `Planning/RESEARCH_GAP.md` |
+| Measured benchmark data | `Implementation/engine/results.csv`, `Implementation/engine/evidence/runtime.png`, `expansions.png` |
+| Recorded console runs | `Implementation/engine/evidence/test_output.txt`, `mission_output.txt`, `scaling_output.txt` |
+| Phased build plan | `Planning/BUILD_PLAN.md` |
 
 Two findings in the design book are my own and are not taken from any source: the
 2C+1 window derivation for the bucket queue under a consistent heuristic, and the

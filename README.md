@@ -14,15 +14,31 @@ Every result in that paper is a time in seconds. But the paper describes its OPE
 
 This project holds A\* fixed and swaps only the OPEN list.
 
+## Repository
+
+```
+Implementation/   the code: C++ engine, C++ server, React frontend (see its README)
+Documentation/    review reports, brief description, sources
+Planning/         design book, build plan, research gap, full project documentation
+papers/           the base paper and the supporting survey
+index.html        the standalone demo page deployed to Vercel
+```
+
 ## Build and run
 
+Everything below runs from `Implementation/`.
+
 ```bash
-make            # builds planner, tests, mission, scaling and the demo server
-make test       # correctness suite, ten tests
-make bench      # writes results.csv
-make serve      # demo backend on http://127.0.0.1:8080
-python3 scripts/plot.py    # charts from the CSV
+cd Implementation
+make            # builds the server, the tests and the CLI tools
+make test       # 13 engine tests and the JSON reader tests
+make bench      # writes engine/results.csv
+cd web && npm install && npm run build && cd ..
+make serve      # API and frontend together on http://127.0.0.1:8080
+python3 engine/scripts/plot.py    # charts from the CSV
 ```
+
+Or with Docker: `docker build -t drone-planner . && docker run --rm -p 8080:8080 drone-planner`.
 
 Requires g++ with C++17. Built with `-O2`. Comparing an unoptimised build against an optimised one gives a meaningless result, so the flag is fixed in the Makefile and quoted in the report.
 
@@ -40,51 +56,45 @@ class OpenList {
 
 A\* calls these three and knows nothing about what sits behind them. Swapping the implementation changes no line of the search, so a runtime difference is attributable to the structure and not to two different programs.
 
-Three implementations:
+Six implementations:
 
-| Class | Insert | Extract-min | Whole search |
-|---|---|---|---|
-| `UnsortedArrayOpenList` | O(1) | O(n) | O(n²) |
-| `BinaryHeapOpenList` | O(log n) | O(log n) | O(n log n) |
-| `BucketQueueOpenList` | O(1) | O(1) amortised | O(n) |
+| Class | Insert | Extract-min |
+|---|---|---|
+| `UnsortedArrayOpenList` | O(1) | O(n) |
+| `BinaryHeapOpenList` | O(log n) | O(log n) |
+| `BucketQueueOpenList` | O(1) | O(1) amortised |
+| `FourAryHeapOpenList` | O(log₄ n) | O(4 log₄ n) |
+| `BinomialHeapOpenList` | O(1) amortised | O(log n) |
+| `FibonacciHeapOpenList` | O(1) | O(log n) amortised |
 
 The bucket queue works because of a property of grids that general graph algorithms cannot assume: edge weights take exactly two values, 1000 and 1414 after integer scaling. All f-values lie on a bounded integer lattice, and under a consistent heuristic A\* expands in non-decreasing f order, so live keys stay inside a fixed window. Those are Dial's preconditions.
 
 ## Results
 
-20% obstacle density, 10 maps per configuration, 5 repetitions each, cold run discarded, medians reported.
+Measured in C++ at `-O2`, median of repeated runs on seeded maps at 20% obstacle density.
 
-| Structure | 64×64 | 128×128 | 256×256 |
-|---|---|---|---|
-| Unsorted array | 0.303 ms | 3.421 ms | not run |
-| Binary heap | 0.042 ms | 0.244 ms | 1.085 ms |
-| Bucket queue | 0.028 ms | 0.144 ms | 0.568 ms |
+| OPEN list | 64×64 | 128×128 | 256×256 | 128 → 256 |
+|---|---|---|---|---|
+| Unsorted array | 0.343 ms | 3.321 ms | not run | — |
+| **Bucket queue (2C+1)** | **0.058 ms** | **0.250 ms** | **0.866 ms** | 3.5× |
+| Binary heap | 0.070 ms | 0.354 ms | 1.424 ms | 4.0× |
+| 4-ary heap | 0.075 ms | 0.363 ms | 1.352 ms | 3.7× |
+| Binomial heap | 0.152 ms | 0.762 ms | 2.284 ms | 3.0× |
+| Fibonacci heap | 0.238 ms | 1.434 ms | 4.386 ms | 3.1× |
 
-**Speedup over the array baseline:** about 7× at 64², rising to **14× (heap)** and **24× (bucket)** at 128². The gap widens with size, which is what O(n²) against O(n log n) predicts.
+Fastest to slowest is a factor of thirteen at 128×128, and all six return the same route cost.
 
-These are wall-clock times on one machine. Re-run `make bench` on yours and the absolute milliseconds will differ; the ratios are the part that holds.
+These are wall-clock times on one machine. Re-run `make bench` on yours and the absolute milliseconds will differ; the ranking is the part that holds.
 
-**Scaling when the grid doubles** (4× the cells):
+![runtime](Implementation/engine/evidence/runtime.png)
 
-| Structure | 64→128 | 128→256 | Expected |
-|---|---|---|---|
-| Unsorted array | 11.3× | not run | super-linear, O(n²) |
-| Binary heap | 5.8× | 4.4× | ~4× plus a log factor |
-| Bucket queue | 5.0× | 4.0× | ~4×, linear |
+## Findings I did not expect
 
-The 64→128 column is noisy because a 64×64 plan finishes in tens of microseconds. The 128→256 column is the one to read.
+**The Fibonacci heap is the slowest.** It has the best asymptotic insertion bound of the six and finished last. A Fibonacci heap exists to make decrease-key cheap, and this planner never calls decrease-key: a better `g` reinserts the cell and the stale copy is discarded when it surfaces, which is sound because the octile heuristic is consistent. And both mergeable heaps allocate a pointer-linked node per entry, so the frontier stops being contiguous and the cache stops helping.
 
-The bucket queue tracks 4× almost exactly. That is the log factor disappearing, visible in measurement.
+**Tie-breaking matters more than I assumed.** On the same map the heap expanded 62 nodes and the bucket queue 32, a 48% difference with identical path cost. Both are correct. They differ because the bucket queue pops LIFO within a bucket, which biases exploration toward recently discovered cells and therefore toward the goal.
 
-**Bucket vs heap:** 14% faster at 64², 30% at 128², 34% at 256².
-
-![runtime](runtime.png)
-
-## Two findings I did not expect
-
-**Tie-breaking matters more than I assumed.** On the same map the heap expanded 62 nodes and the bucket queue 32, a 48% difference with identical path cost. Both are correct. They differ because the bucket queue pops LIFO within a bucket, which biases exploration toward recently discovered cells and therefore toward the goal. Tie-breaking deserves treating as a factor in its own right, not a detail.
-
-**My insert-to-extract estimate was wrong.** I had assumed roughly 8:1, since each expansion generates up to 8 neighbours. Measured it is **1.20:1**. Most neighbours are rejected before insertion, already closed, blocked, or not an improvement on a known `g`. The argument for favouring cheap insertion is therefore much weaker than I wrote in the report, and that section needs correcting.
+**My insert-to-extract estimate was wrong.** I had assumed roughly 8:1, since each expansion generates up to 8 neighbours. Measured it is **1.20:1**. Most neighbours are rejected before insertion: already closed, blocked, or not an improvement on a known `g`.
 
 ## A bug the tests caught
 
@@ -97,109 +107,60 @@ f_v = g_u + c + h_v = f_u − h_u + c + h_v,   and  h_v − h_u ≤ c
 ⇒ f_v ≤ f_u + 2c
 ```
 
-At `C + 1` the distant keys aliased onto occupied buckets and cells came out in the wrong order. Fixed to `2C + 1`. Found only because the test suite checks that all three structures return the same cost on 50 random maps, no single-structure test would have caught it.
+At `C + 1` the distant keys aliased onto occupied buckets and cells came out in the wrong order. Fixed to `2C + 1`. Found only because the test suite checks that every structure returns the same cost on 50 random maps; no single-structure test would have caught it.
 
-## The hosted demo
+## The demo
 
-[drone-path-planning-ruby.vercel.app](https://drone-path-planning-ruby.vercel.app/) runs
-`demo/index.html`. Pick one of three fixed maps, or draw your own on a 100 x 100 grid with
-buildings, trees and blocked zones, place the start and the delivery point, and watch A\* search.
-A dialog then names every algorithm and data structure the run used, with that run's own numbers.
+There are two front ends, on purpose.
 
-One thing to be clear about, because it matters for what the numbers mean: **the hosted page plans
-in JavaScript, not in C++.** Vercel serves static files and cannot run a compiled binary, so the
-page carries its own implementation of the same A\* and the same binary min-heap. Every measured
-figure quoted in this README and in the report comes from the C++ build at `-O2` via
-`make bench`, not from the browser. The browser is several times slower and its timing varies with
-whatever else the machine is doing.
+- **`index.html`** at the repository root is the standalone page deployed to [Vercel](https://drone-path-planning-ruby.vercel.app/). Vercel serves static files and cannot run a compiled binary, so this page carries its own JavaScript A\* and binary heap. **Every measured figure in this README comes from the C++ build, not from the browser.**
+- **`Implementation/web/`** is the React + TypeScript frontend served by the C++ server. It does no planning. It asks the server, and the server returns the order in which A\* actually closed its cells; the browser replays that.
 
-The same page is also in the repository twice on purpose:
+Both let you pick one of three fixed maps or draw your own on a 100 × 100 grid with buildings, trees and blocked zones, then explain which algorithms and structures the run used.
 
-- `demo/index.html` is the standalone build. It needs no server, so it is what gets deployed and
-  what opens if you double-click it.
-- `web/index.html` is the build that talks to the C++ backend below. It plans by asking
-  `./server`, and replays the expansion order the engine actually produced rather than running a
-  second search of its own.
-
-## The demo backend
-
-`make serve` starts a small HTTP server and `web/index.html` becomes an interactive demonstration:
-pick one of three hand-built maps, pick a start and a delivery point, and watch the planner work.
-
-The page does no planning. It asks this program, and the answer comes from the same `astar()` and
-the same six OPEN-list structures that produce `results.csv`. The animation is not a re-run in
-JavaScript that happens to agree — the server returns the order in which A* actually closed its
-cells, and the browser replays that.
+The server's API:
 
 ```
-GET /                    the demo page
-GET /api/scenarios       the three maps, their cells and their start/end points
-GET /api/plan?scenario=river&start=0&end=2&structure=1
-GET /api/compare?scenario=river&start=0&end=2     the same route with all six structures
+GET  /api/scenarios                                         the three maps
+GET  /api/plan?scenarioId=river&startIndex=0&endIndex=2&structure=1
+POST /api/route      { width, height, cells, start, end }   a map the user drew
+GET  /api/compare?scenarioId=river&startIndex=0&endIndex=2  all six structures
+GET  /health/live · /health/ready
 ```
 
-The server is POSIX sockets and hand-written JSON, with no dependencies, so there is nothing to
-install before a demonstration. It binds to loopback only.
-
-Opened straight from disk with no server running, the same page falls back to a JavaScript
-planner so it still works; a badge on the page says which engine answered, and the figures it
-reports are labelled accordingly.
-
-One honest wrinkle worth knowing before anyone asks: on these 40 x 40 demo maps the bucket queue
-is *not* the fastest, though it is on the 128 x 128 benchmark. Its window is 2C+1 = 2829 buckets
-whatever the map size, and on a search of about a thousand expansions that setup is not yet paid
-off. The benchmark maps are where the comparison belongs; the demo maps are there to be
-recognised, not to rank structures.
+One honest wrinkle: on the 40 × 40 demo maps the bucket queue is *not* the fastest, though it is on the 128 × 128 benchmark. Its window is 2C+1 = 2829 buckets whatever the map size, and a search of about a thousand expansions does not pay that setup off. The benchmark maps are where the comparison belongs.
 
 ## Tests
 
 ```
 Test 1   empty grid, corner to corner: cost is exactly 9 diagonal steps (12726)
-Test 2   all three structures agree on cost across 50 random maps
+Test 2   unsorted array, heap and bucket queue agree on cost across 50 random maps
 Test 3   no path through a solid wall
 Test 4   wall with a gap is routed around, path contains no blocked cell
 Test 5   heap extract-min returns 7,8,9,11,12,14 in order
 Test 6   bucket queue matches heap cost; expansion difference reported
 Test 7   4-ary, binomial and Fibonacci heaps agree with the binary heap
 Test 8   each Module 5 heap drains in sorted order
-Test 9   all 27 demo routes are reachable and all six structures agree on each
+Test 9   all demo routes are reachable and all six structures agree on each
 Test 10  no demo start or delivery point sits inside an obstacle
+Test 11  a drawn map is validated, then planned like any other
+Test 12  smoothing keeps a route safe and never lengthens it
+Test 13  smoothing collapses a clear diagonal and still bends at a gap
 ```
 
-Tests 9 and 10 exist because a demonstration that cannot find a route in front of an audience is
-worse than no demonstration.
-
-## Layout
-
-```
-include/grid.hpp        occupancy grid, integer costs, octile heuristic
-include/open_list.hpp   the interface and all six implementations
-include/astar.hpp       the search, depends only on the interface
-include/mission.hpp     0/1 Knapsack selector and both tour solvers, with verifiers
-include/scenario.hpp    the three hand-built demo maps and their start/end points
-src/main.cpp            benchmark runner, writes CSV
-src/test.cpp            correctness suite
-src/mission_demo.cpp    one mission end to end: A* distances, selection, ordering
-src/scaling.cpp         sweeps input size to find where DP and the bound pay off
-src/server.cpp          the demo backend: HTTP, JSON, no dependencies
-web/index.html          the demo page the server serves
-scripts/plot.py         charts from the CSV
-```
+`make test-api` additionally runs end-to-end checks against a running server, including path traversal attempts against the static file server.
 
 ## Why C++ and not Python
 
-The claim is that data-structure choice shows up in measured time. In Python every `int` is a boxed heap object, so an array is an array of pointers scattered across memory, the cache-locality advantage that makes a flat heap beat a pointer structure becomes unmeasurable. Interpreter overhead of 50–100× per operation would swamp the constant factors being isolated. The result would measure the interpreter, not the structures.
+The claim is that data-structure choice shows up in measured time. In Python every `int` is a boxed heap object, so an array is an array of pointers scattered across memory, and the cache-locality advantage that makes a flat heap beat a pointer structure becomes unmeasurable. Interpreter overhead of 50–100× per operation would swamp the constant factors being isolated.
 
-Python is used only in `scripts/plot.py`, which reads the CSV after the fact and never touches the measured path.
+Python is used only in `engine/scripts/plot.py`, which reads the CSV after the fact and never touches the measured path.
 
 ## Status
 
-Final report, 100% of the planned scope. Review 1 was research and design with nothing implemented. The array, heap and bucket queue are now built and measured. On top of them sit the dynamic programming waypoint selector and the branch and bound tour solver, each paired with a brute-force control.
+Final, 100% of the planned scope: six OPEN-list structures built and measured; the 0/1 Knapsack waypoint selector and the branch and bound tour solver (Units 3 and 4), each paired with a brute-force control; the Unit 5 heaps; a C++ server and React frontend; the hosted demo.
 
-Module 5 is now in place: the 4-ary heap, the binomial heap and the Fibonacci heap are implemented behind the same interface and measured. The Fibonacci heap, which has the strongest bound of the six, finished slowest, because this planner never calls decrease-key and its pointer-linked nodes give up the cache locality a flat binary heap keeps.
-
-Still ahead, as future work: MovingAI benchmark maps instead of random ones, obstacle-density sweeps, and a three-dimensional grid.
-
+Future work: MovingAI benchmark maps instead of random ones, obstacle-density sweeps, and a three-dimensional grid.
 
 ## Me
 

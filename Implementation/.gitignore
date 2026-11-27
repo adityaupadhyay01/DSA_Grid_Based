@@ -4,3 +4,4 @@ web/dist/
 *.o
 *.log
 .DS_Store
+*.tsbuildinfo
