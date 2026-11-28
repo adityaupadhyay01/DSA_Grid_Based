@@ -314,7 +314,13 @@ private:
             if (n <= 0) return;
             head.append(buf, static_cast<size_t>(n));
             if (head.size() > (1u << 20)) {
-                send(conn, error(413, "HEADER_TOO_LARGE", "request header too large", next_id()));
+                // The request line may not even be complete; log what is known.
+                Request unread;
+                unread.id = next_id();
+                unread.method = "-";
+                unread.path = "-";
+                reply(conn, unread, error(413, "HEADER_TOO_LARGE", "request header too large",
+                                          unread.id));
                 return;
             }
         }
@@ -353,28 +359,28 @@ private:
 
         if (req.method == "POST") {
             if (req.headers.count("transfer-encoding")) {
-                send(conn, error(400, "BAD_REQUEST", "chunked request bodies are not supported", req.id));
+                reply(conn, req, error(400, "BAD_REQUEST", "chunked request bodies are not supported", req.id));
                 return;
             }
             const auto cl = req.headers.find("content-length");
             if (cl == req.headers.end()) {
-                send(conn, error(411, "LENGTH_REQUIRED", "POST needs a Content-Length header", req.id));
+                reply(conn, req, error(411, "LENGTH_REQUIRED", "POST needs a Content-Length header", req.id));
                 return;
             }
             const std::string& len = cl->second;
             if (len.empty() || len.size() > 9 || len.find_first_not_of("0123456789") != std::string::npos) {
-                send(conn, error(400, "BAD_REQUEST", "Content-Length must be a whole number", req.id));
+                reply(conn, req, error(400, "BAD_REQUEST", "Content-Length must be a whole number", req.id));
                 return;
             }
             const size_t want = static_cast<size_t>(std::stoul(len));
             if (want > kMaxBody) {
-                send(conn, error(413, "PAYLOAD_TOO_LARGE", "request body is too large", req.id));
+                reply(conn, req, error(413, "PAYLOAD_TOO_LARGE", "request body is too large", req.id));
                 return;
             }
             while (body.size() < want) {
                 const ssize_t n = ::recv(conn, buf, sizeof(buf), 0);
                 if (n <= 0) {
-                    send(conn, error(400, "BAD_REQUEST", "request body ended early", req.id));
+                    reply(conn, req, error(400, "BAD_REQUEST", "request body ended early", req.id));
                     return;
                 }
                 body.append(buf, static_cast<size_t>(n));
@@ -383,7 +389,15 @@ private:
             req.body = std::move(body);
         }
 
-        Response res = dispatch(req);
+        reply(conn, req, dispatch(req));
+    }
+
+    /**
+     * Every response leaves through here, so every one is logged. Before,
+     * only routed requests were: the refusals above (411, 413, a short body)
+     * returned early and never reached the access log.
+     */
+    void reply(int conn, const Request& req, const Response& res) {
         // A HEAD response describes the GET response, Content-Length
         // included, but must not carry its body (RFC 9110, 9.3.2).
         send(conn, res, req.method == "HEAD");

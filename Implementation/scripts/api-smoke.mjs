@@ -347,6 +347,13 @@ async function main() {
       '/health/ready reports the engine as loaded');
     check(ready.json.engine.scenarios === 3 && ready.json.engine.structures === 6,
       '/health/ready counts maps and structures');
+
+    // Refusals made before routing are logged like any other request.
+    for (const [what, r] of [['411', noLen], ['413', huge]]) {
+      const id = r.json?.error?.requestId;
+      check(Boolean(id) && stdout.includes(`-> ${what} `) && stdout.includes(`id=${id}`),
+        `the ${what} refusal appears in the access log under its request id`);
+    }
   } finally {
     // `server.killed` only says the signal was sent, not that the process
     // ended, so wait for the exit itself and kill it only if it never comes.
