@@ -38,4 +38,37 @@ Test 9: every demo route is reachable and all six structures agree
 Test 10: a demo start or delivery point is never inside an obstacle
   [PASS] all 18 demo points stand on open ground
 
+Test 11: a drawn map is validated, then planned like any other
+  [PASS] a route is found through the gap
+  [PASS] the facade returns the cost a direct A* call returns
+  [PASS] the route avoids every blocked zone
+  [PASS] the replay order covers every expansion
+  [PASS] a wrong cell count is refused
+  [PASS] a non-digit cell is refused
+  [PASS] a cell kind above 5 is refused
+  [PASS] a start inside a wall is refused
+  [PASS] an end inside a wall is refused
+  [PASS] start equal to end is refused
+  [PASS] a start outside the map is refused
+  [PASS] an end outside the map is refused
+  [PASS] an oversized map is refused
+  [PASS] a one-cell map is refused
+
+Test 12: smoothing keeps a route safe and never lengthens it
+       191 of 200 maps had a route
+  [PASS] enough maps were solvable for the test to mean something
+  [PASS] smoothing keeps the start and the delivery point
+  [PASS] no waypoint sits on an obstacle
+  [PASS] no straight hop crosses an obstacle (sampled independently)
+  [PASS] the smoothed line is never longer than the grid route
+  [PASS] smoothing never adds waypoints
+
+Test 13: smoothing collapses a clear diagonal and still bends at a gap
+  [PASS] the grid route visits ten cells
+  [PASS] an unobstructed diagonal collapses to its two ends
+  [PASS] a route through a gap keeps at least one bend
+  [PASS] and is still no longer in waypoints
+  [PASS] a hop through a diagonal pinch is refused
+  [PASS] a hop along an open row is allowed
+
 ALL TESTS PASSED (0 failures)
