@@ -201,16 +201,8 @@ int main() {
                     const int g_id = sc.index(en.x, en.y);
 
                     int agreed = -1;
-                    for (int w = 0; w < 6; ++w) {
-                        std::unique_ptr<OpenList> open;
-                        switch (w) {
-                            case 0: open = std::make_unique<UnsortedArrayOpenList>(); break;
-                            case 1: open = std::make_unique<BinaryHeapOpenList>();    break;
-                            case 2: open = std::make_unique<BucketQueueOpenList>();   break;
-                            case 3: open = std::make_unique<FourAryHeapOpenList>();   break;
-                            case 4: open = std::make_unique<BinomialHeapOpenList>();  break;
-                            default: open = std::make_unique<FibonacciHeapOpenList>();
-                        }
+                    for (int w = 0; w < planner::structure_count(); ++w) {
+                        const auto open = planner::make_open_list(w);
                         const SearchResult r = astar(g, s_id, g_id, *open);
                         if (!r.found) { ++unreachable; break; }
                         if (agreed < 0) agreed = r.path_cost;

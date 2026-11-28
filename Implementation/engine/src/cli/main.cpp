@@ -4,22 +4,9 @@
 #include <string>
 #include <vector>
 #include <algorithm>
-#include "grid.hpp"
-#include "astar.hpp"
-#include "open_list.hpp"
+#include "planner.hpp"
 
 using Clock = std::chrono::steady_clock;
-
-static std::unique_ptr<OpenList> make_open_list(int which) {
-    switch (which) {
-        case 0: return std::make_unique<UnsortedArrayOpenList>();
-        case 1: return std::make_unique<BinaryHeapOpenList>();
-        case 2: return std::make_unique<BucketQueueOpenList>();
-        case 3: return std::make_unique<FourAryHeapOpenList>();
-        case 4: return std::make_unique<BinomialHeapOpenList>();
-        default: return std::make_unique<FibonacciHeapOpenList>();
-    }
-}
 
 static double median(std::vector<double> v) {
     std::sort(v.begin(), v.end());
@@ -49,7 +36,9 @@ int main(int argc, char** argv) {
             int goal  = grid.index(size - 1, size - 1);
             grid.randomise(density, seed, start, goal);
 
-            for (int w = 0; w < 6; ++w) {
+            // The structures come from the planner's own list, the one the server
+            // and the tests use, so the CSV cannot label a run with the wrong name.
+            for (int w = 0; w < planner::structure_count(); ++w) {
                 // Skip the O(n^2) baseline on the largest grid: it dominates
                 // total runtime and the trend is already clear by 128x128.
                 if (w == 0 && size > 128) continue;
@@ -57,7 +46,7 @@ int main(int argc, char** argv) {
                 SearchResult last;
                 std::vector<double> times;
                 for (int r = 0; r < reps; ++r) {
-                    auto open = make_open_list(w);
+                    auto open = planner::make_open_list(w);
                     auto t0 = Clock::now();
                     last = astar(grid, start, goal, *open);
                     auto t1 = Clock::now();
@@ -65,11 +54,11 @@ int main(int argc, char** argv) {
                     if (r > 0) times.push_back(ms);     // discard the cold run
                 }
 
-                auto probe = make_open_list(w);
+                const std::string name = planner::structure_name(w);
                 // %lu and a cast, not %zu: MinGW's printf is msvcrt's, which
                 // does not know %zu. The counts are far below its range.
                 std::printf("%s,%d,%.2f,%d,%.4f,%lu,%lu,%lu,%lu,%d,%d\n",
-                            probe->name(), size, density, t,
+                            name.c_str(), size, density, t,
                             median(times),
                             static_cast<unsigned long>(last.expansions),
                             static_cast<unsigned long>(last.inserts),
