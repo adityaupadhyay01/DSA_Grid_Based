@@ -404,10 +404,31 @@ private:
 
         if (log_) {
             std::ostringstream l;
-            l << req.method << ' ' << req.path << " -> " << res.status
-              << ' ' << res.body.size() << "B id=" << req.id;
+            l << printable(req.method) << ' ' << printable(req.path) << " -> " << res.status
+              << ' ' << res.body.size() << "B id=" << printable(req.id);
             log_(l.str());
         }
+    }
+
+    /**
+     * The path is percent-decoded and the id is the caller's own header, so
+     * either could hold a newline: GET /x%0Aforged would otherwise write a
+     * second, invented line into the access log. Control bytes are written
+     * as \xHH instead.
+     */
+    static std::string printable(const std::string& s) {
+        std::string o;
+        o.reserve(s.size());
+        for (unsigned char c : s) {
+            if (c < 0x20 || c == 0x7f) {
+                char hex[5];
+                std::snprintf(hex, sizeof(hex), "\\x%02x", c);
+                o += hex;
+            } else {
+                o += static_cast<char>(c);
+            }
+        }
+        return o;
     }
 
     // The same envelope as the endpoints' own errors, request id included, so

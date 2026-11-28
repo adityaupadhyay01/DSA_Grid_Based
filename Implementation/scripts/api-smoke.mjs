@@ -348,6 +348,14 @@ async function main() {
     check(ready.json.engine.scenarios === 3 && ready.json.engine.structures === 6,
       '/health/ready counts maps and structures');
 
+    // A decoded newline in the path must not start a line of its own.
+    await get('/forge%0AGET%20/admin%20-%3E%20200');
+    // The log line is written after the response, so give it a moment.
+    for (let i = 0; i < 20 && !stdout.includes('/forge'); i += 1) await sleep(25);
+    check(!stdout.split('\n').some((l) => l.startsWith('GET /admin')) &&
+      stdout.includes('/forge\\x0aGET /admin'),
+    'a newline in the path cannot forge an access-log line');
+
     // Refusals made before routing are logged like any other request.
     for (const [what, r] of [['411', noLen], ['413', huge]]) {
       const id = r.json?.error?.requestId;
