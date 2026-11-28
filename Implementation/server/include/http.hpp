@@ -115,11 +115,13 @@ inline const char* status_text(int code) {
 // --------------------------------------------------------------------------
 // Percent-decoding, so a query value can contain a space or a slash
 // --------------------------------------------------------------------------
-inline std::string url_decode(const std::string& in) {
+// '+' stands for a space only in a query string (form encoding). In a path it
+// is an ordinary character, so a file named a+b.js must stay a+b.js.
+inline std::string url_decode(const std::string& in, bool plus_is_space) {
     std::string out;
     out.reserve(in.size());
     for (size_t i = 0; i < in.size(); ++i) {
-        if (in[i] == '+') {
+        if (in[i] == '+' && plus_is_space) {
             out += ' ';
         } else if (in[i] == '%' && i + 2 < in.size()) {
             const auto hex = [](char c) -> int {
@@ -472,7 +474,7 @@ private:
 
     static void parse_target(const std::string& target, Request* req) {
         const auto mark = target.find('?');
-        req->path = url_decode(target.substr(0, mark));
+        req->path = url_decode(target.substr(0, mark), false);
         if (mark == std::string::npos) return;
 
         std::istringstream qs(target.substr(mark + 1));
@@ -480,8 +482,9 @@ private:
         while (std::getline(qs, pair, '&')) {
             if (pair.empty()) continue;
             const auto eq = pair.find('=');
-            if (eq == std::string::npos) req->query[url_decode(pair)] = "";
-            else req->query[url_decode(pair.substr(0, eq))] = url_decode(pair.substr(eq + 1));
+            if (eq == std::string::npos) req->query[url_decode(pair, true)] = "";
+            else req->query[url_decode(pair.substr(0, eq), true)] =
+                     url_decode(pair.substr(eq + 1), true);
         }
     }
 
