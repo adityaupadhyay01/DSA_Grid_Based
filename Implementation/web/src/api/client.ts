@@ -30,9 +30,9 @@ async function decode<T>(res: Response): Promise<T> {
     }
     throw new ApiError(
       res.status,
-      body?.error.code ?? 'HTTP_ERROR',
-      body?.error.message ?? `request failed with ${res.status}`,
-      body?.error.requestId,
+      body?.error?.code ?? 'HTTP_ERROR',
+      body?.error?.message ?? `request failed with ${res.status}`,
+      body?.error?.requestId,
     );
   }
   return (await res.json()) as T;
