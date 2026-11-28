@@ -11,9 +11,10 @@
 // nested objects and arrays: a parser that accepts less is a parser with less
 // to get wrong, and nothing here needs more.
 //
-// The writer tracks whether a value is still expected, so a missing comma or
-// an unbalanced brace is a compile-time impossibility rather than a response
-// the browser rejects at three in the morning.
+// The writer places every comma itself, so a missing or doubled comma cannot
+// happen. It does not check nesting: each begin_object or begin_array still
+// needs its matching end call, and nothing stops a caller forgetting one. The
+// API test parses every response, which is where such a slip would show.
 // ---------------------------------------------------------------------------
 #include <cmath>
 #include <cstdint>
