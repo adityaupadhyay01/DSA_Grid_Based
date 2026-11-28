@@ -11,7 +11,12 @@
 // the farthest later cell on the route that is visible, and repeat.
 //
 // What it does and does not claim:
-//   * the result never crosses an obstacle and never clips a corner
+//   * a straight hop it adds never crosses an obstacle and never clips a
+//     corner
+//   * it does not remove corner clipping the grid route already has. A* may
+//     step diagonally between two obstacles that touch at a corner, because
+//     the grid's eight moves allow it, and where no hop can skip such a step
+//     it is kept as A* took it. Six of the 27 demo routes have one or more.
 //   * it is never longer than the route it started from (triangle inequality)
 //   * it is NOT claimed to be the shortest any-angle path that exists. That
 //     would need Theta* or a visibility graph. This is a cheap, safe shortcut.

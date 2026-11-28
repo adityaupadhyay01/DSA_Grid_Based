@@ -116,6 +116,10 @@ without touching an obstacle or clipping a corner. It is never longer than `path
 waypoints. It is **not** claimed to be the shortest any-angle path — that needs Theta\* or a
 visibility graph — and the explanation dialog says so.
 
+Smoothing does not take away corner clipping that `path` already has. The grid's eight moves let
+A\* step diagonally between two obstacles that touch only at a corner, and where no straight hop
+can skip such a step, `smoothPath` keeps it. Six of the 27 demo routes contain at least one.
+
 ## The animation is not a re-simulation
 
 `/api/plan` returns `order`: the sequence in which A\* actually closed its cells. The browser
