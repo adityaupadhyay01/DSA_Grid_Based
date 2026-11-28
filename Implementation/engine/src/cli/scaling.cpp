@@ -24,6 +24,10 @@ int main() {
                 "items", "DP cells", "subsets", "ratio", "brute ms", "DP ms");
     std::printf("  %s\n", "---------------------------------------------------------------------");
 
+    // Counted rather than assumed, so the verdicts printed below are only
+    // printed when they are true.
+    int knapsack_mismatches = 0, tour_mismatches = 0;
+
     for (int n = 8; n <= 24; n += 2) {
         std::vector<Waypoint> w;
         for (int i = 0; i < n; ++i) w.push_back({i, val(rng), cst(rng)});
@@ -44,6 +48,8 @@ int main() {
         } else {
             subsets = (size_t)1 << n;
         }
+        const bool mismatch = bf >= 0 && bf != ks.total_value;
+        if (mismatch) ++knapsack_mismatches;
 
         // Counts are printed with %lu and a cast, not %zu: MinGW's printf is
         // msvcrt's, which does not know %zu. They are far below its range.
@@ -53,8 +59,11 @@ int main() {
                     (double)subsets / (double)ks.table_cells,
                     bf_ms < 0 ? "not run" : (std::to_string(bf_ms).substr(0,6)).c_str(),
                     ms(t0, t1),
-                    (bf >= 0 && bf != ks.total_value) ? "  MISMATCH" : "");
+                    mismatch ? "  MISMATCH" : "");
     }
+    if (knapsack_mismatches > 0)
+        std::printf("\n  MISMATCH at %d size%s: the DP table and the exhaustive search"
+                    " disagreed.\n", knapsack_mismatches, knapsack_mismatches == 1 ? "" : "s");
 
     std::printf("\nORDERING  branch and bound against plain backtracking\n\n");
     std::printf("  %-7s %12s %12s %10s %11s %11s\n",
@@ -74,6 +83,8 @@ int main() {
         auto t1 = Clock::now();
         BranchAndBoundTSP bb(d); auto rbb = bb.solve(0);
         auto t2 = Clock::now();
+        const bool mismatch = rbt.cost != rbb.cost;
+        if (mismatch) ++tour_mismatches;
 
         std::printf("  %-7d %12lu %12lu %9.1f%% %11.2f %11.2f%s\n",
                     m, static_cast<unsigned long>(rbt.nodes_explored),
@@ -81,10 +92,15 @@ int main() {
                     100.0 * (double)(rbt.nodes_explored - rbb.nodes_explored)
                           / (double)rbt.nodes_explored,
                     ms(t0, t1), ms(t1, t2),
-                    rbt.cost != rbb.cost ? "  MISMATCH" : "");
+                    mismatch ? "  MISMATCH" : "");
     }
 
-    std::printf("\n  Both solvers returned the same optimum at every size.\n");
-    std::printf("  Pruning changes how much of the tree is searched, never the answer.\n");
-    return 0;
+    if (tour_mismatches == 0) {
+        std::printf("\n  Both solvers returned the same optimum at every size.\n");
+        std::printf("  Pruning changes how much of the tree is searched, never the answer.\n");
+    } else {
+        std::printf("\n  MISMATCH at %d size%s: branch and bound and backtracking returned"
+                    " different optima.\n", tour_mismatches, tour_mismatches == 1 ? "" : "s");
+    }
+    return (knapsack_mismatches == 0 && tour_mismatches == 0) ? 0 : 1;
 }
