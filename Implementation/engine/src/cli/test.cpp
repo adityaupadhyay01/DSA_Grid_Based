@@ -123,11 +123,16 @@ int main() {
         // toward recently discovered cells and therefore toward the goal.
         // This is a genuine finding, not a defect, and it is why the report
         // treats tie-breaking as a factor in its own right.
+        //
+        // Either structure may be the one that expands more, so the
+        // difference is taken in floating point. Subtracting the unsigned
+        // counts would wrap around to a huge percentage.
         std::printf("       heap: cost=%d exp=%lu | bucket: cost=%d exp=%lu"
                     "  (tie-breaking differs by %.0f%%)\n",
                     rh.path_cost, static_cast<unsigned long>(rh.expansions),
                     rb.path_cost, static_cast<unsigned long>(rb.expansions),
-                    100.0 * (double)(rh.expansions - rb.expansions) / rh.expansions);
+                    100.0 * ((double)rh.expansions - (double)rb.expansions)
+                          / (double)rh.expansions);
     }
 
     std::printf("\nTest 7: the Module 5 heaps agree with the binary heap\n");
