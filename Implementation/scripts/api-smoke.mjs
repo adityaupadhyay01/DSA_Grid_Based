@@ -69,7 +69,7 @@ function raw(headerLines, body = '', half_close = false) {
     sock.on('close', () => {
       const status = Number(data.match(/^HTTP\/1\.1 (\d+)/)?.[1] ?? 0);
       const json = (() => { try { return JSON.parse(data.slice(data.indexOf('\r\n\r\n') + 4)); } catch { return undefined; } })();
-      resolve({ status, json });
+      resolve({ status, json, text: data });
     });
     sock.on('error', () => {});
     sock.write(`${headerLines.join('\r\n')}\r\n\r\n${body}`);
@@ -260,6 +260,16 @@ async function main() {
     check(chunked.status === 400, 'a chunked body -> 400', `got ${chunked.status}`);
     const short = await raw([...head, 'Content-Length: 100'], '{"width":', true);
     check(short.status === 400, 'a body that ends before Content-Length -> 400', `got ${short.status}`);
+
+    // ---- HEAD: the GET headers, no body ----
+    const scBody = sc.text;
+    const headReq = await raw(['HEAD /api/scenarios HTTP/1.1', 'Host: x', 'Connection: close']);
+    const headLen = Number(headReq.text.match(/\r\ncontent-length: (\d+)/i)?.[1] ?? -1);
+    check(headReq.status === 200, 'HEAD /api/scenarios -> 200', `got ${headReq.status}`);
+    check(headReq.text.endsWith('\r\n\r\n'), 'a HEAD response carries no body',
+      `${headReq.text.length - headReq.text.indexOf('\r\n\r\n') - 4} bytes after the headers`);
+    check(headLen === Buffer.byteLength(scBody), 'HEAD reports the Content-Length GET would send',
+      `${headLen} vs ${Buffer.byteLength(scBody)}`);
 
     // ---- compare ----
     const cmp = await get('/api/compare?scenarioId=warehouse&startIndex=0&endIndex=0&reps=1');

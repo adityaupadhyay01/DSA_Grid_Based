@@ -369,7 +369,9 @@ private:
         }
 
         Response res = dispatch(req);
-        send(conn, res);
+        // A HEAD response describes the GET response, Content-Length
+        // included, but must not carry its body (RFC 9110, 9.3.2).
+        send(conn, res, req.method == "HEAD");
 
         if (log_) {
             std::ostringstream l;
@@ -472,7 +474,7 @@ private:
         }
     }
 
-    void send(int conn, const Response& res) {
+    void send(int conn, const Response& res, bool head_only = false) {
         std::ostringstream o;
         o << "HTTP/1.1 " << res.status << ' ' << status_text(res.status) << "\r\n"
           << "Content-Type: " << res.content_type << "\r\n"
@@ -480,7 +482,8 @@ private:
           << "X-Content-Type-Options: nosniff\r\n"
           << "Connection: close\r\n";
         for (const auto& [k, v] : res.headers) o << k << ": " << v << "\r\n";
-        o << "\r\n" << res.body;
+        o << "\r\n";
+        if (!head_only) o << res.body;
 
         const std::string out = o.str();
         size_t sent = 0;
