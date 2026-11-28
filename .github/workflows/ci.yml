@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Implementation
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Implementation/web/package-lock.json
+
+      - name: Build the server, the tests and the CLI tools
+        run: make
+
+      - name: Engine and JSON reader tests
+        run: make test
+
+      - name: Install the frontend's dependencies
+        working-directory: Implementation/web
+        run: npm ci
+
+      - name: Type-check the frontend
+        working-directory: Implementation/web
+        run: npm run typecheck
+
+      - name: Build the frontend
+        working-directory: Implementation/web
+        run: npm run build
+
+      # Runs after the frontend build on purpose: the smoke test only checks
+      # static files, the SPA fallback and path traversal when web/dist exists.
+      - name: End-to-end API checks against the running server
+        run: make test-api
