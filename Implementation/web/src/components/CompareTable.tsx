@@ -25,7 +25,8 @@ export function CompareTable({ data, loading, error, onRun, disabled }: Props) {
       <h2>Same route, six OPEN lists</h2>
       <p>
         A* is held fixed and only the structure holding its waiting list is swapped. All six must
-        return the same route; if they do not, one of them is wrong.
+        find a route of the same length; if they do not, one of them is wrong. The routes themselves
+        may differ, because the structures break ties between equally good cells differently.
       </p>
       <button type="button" className="secondary" onClick={onRun} disabled={disabled || loading}>
         {loading ? 'Running six searches in C++…' : 'Run this route with all six OPEN lists'}
@@ -64,7 +65,7 @@ export function CompareTable({ data, loading, error, onRun, disabled }: Props) {
           <p className={data?.allAgreeOnCost ? 'verdict' : 'verdict bad'}>
             {data?.allAgreeOnCost ? (
               <>
-                <strong>All six returned the same route</strong> — cost{' '}
+                <strong>All six found a route of the same length</strong> — cost{' '}
                 {fastest.cost.toLocaleString()} — so the structure changed only the time:{' '}
                 {pretty(fastest.structure)} at {fastest.ms.toFixed(3)} ms against{' '}
                 {pretty(slowest.structure)} at {slowest.ms.toFixed(3)} ms, a factor of{' '}
