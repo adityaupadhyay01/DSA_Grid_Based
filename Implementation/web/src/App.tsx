@@ -247,10 +247,21 @@ export function App() {
     if (token === runToken.current) setDialogOpen(true);
   };
 
+  // The route on screen, read when a comparison comes back. Changing the map
+  // or a point clears the table, but a request already in flight would
+  // otherwise land afterwards and show the old route's figures under the new.
+  const routeKey = `${current.id}|${startIx}|${endIx}`;
+  const shownRoute = useRef(routeKey);
+  shownRoute.current = routeKey;
+
+  type CompareVars = { scenarioId: string; startIndex: number; endIndex: number };
   const compareMutation = useMutation({
-    mutationFn: async () =>
-      api.compare({ scenarioId: current.id, startIndex: startIx, endIndex: endIx }),
-    onSuccess: setComparison,
+    mutationFn: (vars: CompareVars) => api.compare(vars),
+    onSuccess: (data, vars) => {
+      if (`${vars.scenarioId}|${vars.startIndex}|${vars.endIndex}` === shownRoute.current) {
+        setComparison(data);
+      }
+    },
   });
 
   // -------------------------------------------------------------- derived view
@@ -409,7 +420,9 @@ export function App() {
             data={comparison}
             loading={compareMutation.isPending}
             error={compareMutation.isError ? (compareMutation.error as Error).message : undefined}
-            onRun={() => compareMutation.mutate()}
+            onRun={() =>
+              compareMutation.mutate({ scenarioId: current.id, startIndex: startIx, endIndex: endIx })
+            }
             disabled={busy}
           />
         </details>
