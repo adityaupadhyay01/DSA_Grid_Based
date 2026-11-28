@@ -24,7 +24,9 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <chrono>
 #include <cctype>
+#include <cerrno>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -105,6 +107,7 @@ inline const char* status_text(int code) {
         case 403: return "Forbidden";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
+        case 408: return "Request Timeout";
         case 411: return "Length Required";
         case 413: return "Payload Too Large";
         case 415: return "Unsupported Media Type";
@@ -304,13 +307,40 @@ private:
     void handle(int conn) {
         std::string head;
         char buf[8192];
-        // A client that opens a connection and sends nothing must not hold a
-        // worker forever.
-        timeval tv { 5, 0 };
-        ::setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        // A client must not hold a worker for long. A limit on each read is
+        // not enough: one byte every four seconds never trips a five-second
+        // read timeout, so a handful of such clients could occupy every
+        // worker for ever. The whole request therefore has one deadline, and
+        // each read waits at most for what is left of it.
+        const auto deadline = std::chrono::steady_clock::now() + kRequestDeadline;
+        const auto arm = [&]() {
+            const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
+                deadline - std::chrono::steady_clock::now());
+            if (left.count() <= 0) return false;
+            timeval tv {};
+            tv.tv_sec = static_cast<decltype(tv.tv_sec)>(left.count() / 1000000);
+            tv.tv_usec = static_cast<decltype(tv.tv_usec)>(left.count() % 1000000);
+            ::setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            return true;
+        };
+        const auto too_slow = [&](const Request& r) {
+            reply(conn, r, error(408, "REQUEST_TIMEOUT", "the request took too long to arrive",
+                                 r.id));
+        };
 
         while (head.find("\r\n\r\n") == std::string::npos) {
+            if (!arm()) {
+                Request unread;
+                unread.id = next_id();
+                unread.method = "-";
+                unread.path = "-";
+                too_slow(unread);
+                return;
+            }
             const ssize_t n = ::recv(conn, buf, sizeof(buf), 0);
+            // A read that timed out goes round again, where the deadline check
+            // answers 408; a closed or broken connection just ends.
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
             if (n <= 0) return;
             head.append(buf, static_cast<size_t>(n));
             if (head.size() > (1u << 20)) {
@@ -378,7 +408,9 @@ private:
                 return;
             }
             while (body.size() < want) {
+                if (!arm()) { too_slow(req); return; }
                 const ssize_t n = ::recv(conn, buf, sizeof(buf), 0);
+                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
                 if (n <= 0) {
                     reply(conn, req, error(400, "BAD_REQUEST", "request body ended early", req.id));
                     return;
@@ -574,6 +606,10 @@ private:
     // 256 x 256 cells is 65,536 characters; this leaves room for the rest of
     // the body and refuses anything that is plainly not a map.
     static constexpr size_t kMaxBody = 256 * 1024;
+
+    // Long enough for a 256 KB map over a slow link, short enough that slow
+    // clients cannot keep the workers to themselves.
+    static constexpr std::chrono::seconds kRequestDeadline { 10 };
 
     std::map<std::string, Handler> routes_;
     std::map<std::string, Handler> post_routes_;
