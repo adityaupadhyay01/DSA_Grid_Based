@@ -1,5 +1,8 @@
+#include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -14,6 +17,25 @@ static double median(std::vector<double> v) {
     return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
 }
 
+// The whole argument must be the number: "0.2x" is a typo, not 0.2.
+static bool parse_double(const char* s, double* out) {
+    char* end = nullptr;
+    errno = 0;
+    const double v = std::strtod(s, &end);
+    if (end == s || *end != '\0' || errno == ERANGE) return false;
+    *out = v;
+    return true;
+}
+
+static bool parse_int(const char* s, int* out) {
+    char* end = nullptr;
+    errno = 0;
+    const long v = std::strtol(s, &end, 10);
+    if (end == s || *end != '\0' || errno == ERANGE || v < INT_MIN || v > INT_MAX) return false;
+    *out = static_cast<int>(v);
+    return true;
+}
+
 int main(int argc, char** argv) {
     // Defaults kept small so a first run finishes quickly. The unsorted array
     // is O(n^2), so raising the size affects it far more than the others.
@@ -22,8 +44,21 @@ int main(int argc, char** argv) {
     int     reps    = 5;
     int     trials  = 10;      // distinct maps per configuration
 
-    if (argc > 1) density = std::stod(argv[1]);
-    if (argc > 2) trials  = std::stoi(argv[2]);
+    // A bad argument used to abort with an uncaught exception, or worse, run:
+    // a density of 1.5 blocks every cell and writes a CSV of failed searches.
+    const auto usage = [&]() {
+        std::fprintf(stderr,
+                     "usage: %s [density] [trials]\n"
+                     "  density  share of blocked cells, at least 0 and below 1 (default 0.20)\n"
+                     "  trials   maps per grid size, at least 1 (default 10)\n",
+                     argv[0]);
+        return 2;
+    };
+    if (argc > 3) return usage();
+    // Written so that NaN, which compares false with everything, is refused too.
+    if (argc > 1 && !(parse_double(argv[1], &density) && density >= 0.0 && density < 1.0))
+        return usage();
+    if (argc > 2 && !(parse_int(argv[2], &trials) && trials >= 1)) return usage();
 
     std::printf("structure,grid,density,trial,runtime_ms,expansions,"
                 "inserts,extracts,peak_open,path_cost,found\n");
