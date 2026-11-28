@@ -45,7 +45,10 @@ int main() {
         auto r = astar(g, s, t, h);
         check(r.found, "path found");
         check(r.path_cost == 9 * COST_DIAGONAL, "cost is 9 diagonal steps (12726)");
-        std::printf("       cost=%d expansions=%zu\n", r.path_cost, r.expansions);
+        // Counts are printed with %lu and a cast, not %zu: MinGW's printf is
+        // msvcrt's, which does not know %zu. They are far below its range.
+        std::printf("       cost=%d expansions=%lu\n", r.path_cost,
+                    static_cast<unsigned long>(r.expansions));
     }
 
     std::printf("\nTest 2: all three structures agree on 50 random maps\n");
@@ -120,9 +123,10 @@ int main() {
         // toward recently discovered cells and therefore toward the goal.
         // This is a genuine finding, not a defect, and it is why the report
         // treats tie-breaking as a factor in its own right.
-        std::printf("       heap: cost=%d exp=%zu | bucket: cost=%d exp=%zu"
+        std::printf("       heap: cost=%d exp=%lu | bucket: cost=%d exp=%lu"
                     "  (tie-breaking differs by %.0f%%)\n",
-                    rh.path_cost, rh.expansions, rb.path_cost, rb.expansions,
+                    rh.path_cost, static_cast<unsigned long>(rh.expansions),
+                    rb.path_cost, static_cast<unsigned long>(rb.expansions),
                     100.0 * (double)(rh.expansions - rb.expansions) / rh.expansions);
     }
 
@@ -210,7 +214,8 @@ int main() {
                 }
             }
         }
-        std::printf("       %d start/end pairs over %zu maps\n", pairs, scenario::all().size());
+        std::printf("       %d start/end pairs over %lu maps\n", pairs,
+                    static_cast<unsigned long>(scenario::all().size()));
         check(unreachable == 0,   "every demo start reaches every demo delivery point");
         check(disagreements == 0, "all six structures return the same cost on every demo route");
     }

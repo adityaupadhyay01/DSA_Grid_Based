@@ -40,8 +40,12 @@ int main() {
     auto t0 = Clock::now();
     auto dist = build_distance_matrix(g, wps);
     auto t1 = Clock::now();
-    std::printf("  %zu waypoints, %zu A* runs, %.1f ms\n\n",
-                wps.size(), wps.size() * (wps.size() - 1) / 2, ms(t0, t1));
+    // Counts are printed with %lu and a cast, not %zu: MinGW's printf is
+    // msvcrt's, which does not know %zu. They are far below its range.
+    std::printf("  %lu waypoints, %lu A* runs, %.1f ms\n\n",
+                static_cast<unsigned long>(wps.size()),
+                static_cast<unsigned long>(wps.size() * (wps.size() - 1) / 2),
+                ms(t0, t1));
 
     std::printf("KNAPSACK  0/1 selection: which stops to serve\n");
     const int budget = 900;
@@ -51,14 +55,14 @@ int main() {
     for (int i : ks.chosen) std::printf("W%d ", i);
     std::printf("\n  total value     : %d\n", ks.total_value);
     std::printf("  battery used    : %d of %d\n", ks.total_cost, budget);
-    std::printf("  DP table cells  : %zu\n", ks.table_cells);
+    std::printf("  DP table cells  : %lu\n", static_cast<unsigned long>(ks.table_cells));
 
     size_t subsets = 0;
     auto t2 = Clock::now();
     int bf = knapsack_bruteforce(wps, budget, subsets);
     auto t3 = Clock::now();
-    std::printf("  brute force     : value %d over %zu subsets, %.2f ms\n",
-                bf, subsets, ms(t2, t3));
+    std::printf("  brute force     : value %d over %lu subsets, %.2f ms\n",
+                bf, static_cast<unsigned long>(subsets), ms(t2, t3));
     std::printf("  agreement       : %s\n",
                 bf == ks.total_value ? "YES, DP matches the exhaustive answer"
                                      : "NO -- BUG");
@@ -81,16 +85,18 @@ int main() {
     BranchAndBoundTSP bb(sub);  auto rbb = bb.solve(0);
     auto t6 = Clock::now();
 
-    std::printf("  backtracking    : cost %7.3f   nodes %8zu   %.2f ms\n",
-                rbt.cost / 1000.0, rbt.nodes_explored, ms(t4, t5));
-    std::printf("  branch & bound  : cost %7.3f   nodes %8zu   %.2f ms\n",
-                rbb.cost / 1000.0, rbb.nodes_explored, ms(t5, t6));
+    std::printf("  backtracking    : cost %7.3f   nodes %8lu   %.2f ms\n",
+                rbt.cost / 1000.0, static_cast<unsigned long>(rbt.nodes_explored),
+                ms(t4, t5));
+    std::printf("  branch & bound  : cost %7.3f   nodes %8lu   %.2f ms\n",
+                rbb.cost / 1000.0, static_cast<unsigned long>(rbb.nodes_explored),
+                ms(t5, t6));
     std::printf("  same optimum    : %s\n",
                 rbt.cost == rbb.cost ? "YES, pruning is safe" : "NO -- BUG");
     std::printf("  nodes avoided   : %.1f%%\n",
                 100.0 * (double)(rbt.nodes_explored - rbb.nodes_explored)
                       / (double)rbt.nodes_explored);
-    std::printf("  branches pruned : %zu\n", rbb.nodes_pruned);
+    std::printf("  branches pruned : %lu\n", static_cast<unsigned long>(rbb.nodes_pruned));
     std::printf("  visiting order  : ");
     for (int i : rbb.order) std::printf("W%d ", tour_idx[i]);
     std::printf("-> W%d (return to depot)\n", tour_idx[rbb.order[0]]);

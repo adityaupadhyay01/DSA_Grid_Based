@@ -45,8 +45,11 @@ int main() {
             subsets = (size_t)1 << n;
         }
 
-        std::printf("  %-6d %12zu %12zu %9.1fx %11s %10.3f%s\n",
-                    n, ks.table_cells, subsets,
+        // Counts are printed with %lu and a cast, not %zu: MinGW's printf is
+        // msvcrt's, which does not know %zu. They are far below its range.
+        std::printf("  %-6d %12lu %12lu %9.1fx %11s %10.3f%s\n",
+                    n, static_cast<unsigned long>(ks.table_cells),
+                    static_cast<unsigned long>(subsets),
                     (double)subsets / (double)ks.table_cells,
                     bf_ms < 0 ? "not run" : (std::to_string(bf_ms).substr(0,6)).c_str(),
                     ms(t0, t1),
@@ -72,8 +75,9 @@ int main() {
         BranchAndBoundTSP bb(d); auto rbb = bb.solve(0);
         auto t2 = Clock::now();
 
-        std::printf("  %-7d %12zu %12zu %9.1f%% %11.2f %11.2f%s\n",
-                    m, rbt.nodes_explored, rbb.nodes_explored,
+        std::printf("  %-7d %12lu %12lu %9.1f%% %11.2f %11.2f%s\n",
+                    m, static_cast<unsigned long>(rbt.nodes_explored),
+                    static_cast<unsigned long>(rbb.nodes_explored),
                     100.0 * (double)(rbt.nodes_explored - rbb.nodes_explored)
                           / (double)rbt.nodes_explored,
                     ms(t0, t1), ms(t1, t2),

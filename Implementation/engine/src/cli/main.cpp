@@ -66,10 +66,15 @@ int main(int argc, char** argv) {
                 }
 
                 auto probe = make_open_list(w);
-                std::printf("%s,%d,%.2f,%d,%.4f,%zu,%zu,%zu,%zu,%d,%d\n",
+                // %lu and a cast, not %zu: MinGW's printf is msvcrt's, which
+                // does not know %zu. The counts are far below its range.
+                std::printf("%s,%d,%.2f,%d,%.4f,%lu,%lu,%lu,%lu,%d,%d\n",
                             probe->name(), size, density, t,
-                            median(times), last.expansions,
-                            last.inserts, last.extracts, last.peak_open,
+                            median(times),
+                            static_cast<unsigned long>(last.expansions),
+                            static_cast<unsigned long>(last.inserts),
+                            static_cast<unsigned long>(last.extracts),
+                            static_cast<unsigned long>(last.peak_open),
                             last.path_cost, last.found ? 1 : 0);
                 std::fflush(stdout);
             }
