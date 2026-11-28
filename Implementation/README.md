@@ -172,7 +172,7 @@ Only the cross-structure test caught it.
 
 ```bash
 make test        # 14 engine tests + the JSON reader suite — no Node, no network
-make test-api    # 93 end-to-end checks against a running server (includes POST /api/route)
+make test-api    # 99 end-to-end checks against a running server (includes POST /api/route)
 cd web && npm run typecheck
 ```
 

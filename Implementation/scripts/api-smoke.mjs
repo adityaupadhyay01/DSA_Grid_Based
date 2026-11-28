@@ -292,9 +292,22 @@ async function main() {
       const r = await get(path);
       check(r.status === status && r.json?.error?.code === code,
         `${path} -> ${status} ${code}`, `got ${r.status} ${r.json?.error?.code}`);
-      check(typeof r.json?.error?.requestId === 'string' || status === 404,
+      check(typeof r.json?.error?.requestId === 'string' && r.json.error.requestId !== '',
         `${path} carries a request id`);
     }
+
+    // Refusals made by the HTTP layer itself, before any endpoint runs, use
+    // the same envelope, request id included.
+    for (const [what, r] of [['413', huge], ['411', noLen], ['400 chunked', chunked],
+      ['405', getRoute], ['415', await post('/api/route', '{}', { 'content-type': 'text/plain' })]]) {
+      check(typeof r.json?.error?.requestId === 'string' && r.json.error.requestId !== '',
+        `the HTTP layer's ${what} refusal carries a request id`);
+    }
+    const quoted = await raw(['GET /api/nope HTTP/1.1', 'Host: x', 'X-Request-Id: a"b\\c',
+      'Connection: close']);
+    check(quoted.json?.error?.requestId === 'a"b\\c',
+      'a caller-chosen request id is echoed back as valid, escaped JSON',
+      `got ${JSON.stringify(quoted.json?.error?.requestId)}`);
 
     // ---- static files and the traversal guard ----
     if (WEB.length) {

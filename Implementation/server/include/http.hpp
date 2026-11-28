@@ -40,6 +40,8 @@
 #include <thread>
 #include <vector>
 
+#include "json.hpp"
+
 namespace http {
 
 // --------------------------------------------------------------------------
@@ -312,7 +314,7 @@ private:
             if (n <= 0) return;
             head.append(buf, static_cast<size_t>(n));
             if (head.size() > (1u << 20)) {
-                send(conn, Response::text("request header too large", 413));
+                send(conn, error(413, "HEADER_TOO_LARGE", "request header too large", next_id()));
                 return;
             }
         }
@@ -351,28 +353,28 @@ private:
 
         if (req.method == "POST") {
             if (req.headers.count("transfer-encoding")) {
-                send(conn, error(400, "BAD_REQUEST", "chunked request bodies are not supported"));
+                send(conn, error(400, "BAD_REQUEST", "chunked request bodies are not supported", req.id));
                 return;
             }
             const auto cl = req.headers.find("content-length");
             if (cl == req.headers.end()) {
-                send(conn, error(411, "LENGTH_REQUIRED", "POST needs a Content-Length header"));
+                send(conn, error(411, "LENGTH_REQUIRED", "POST needs a Content-Length header", req.id));
                 return;
             }
             const std::string& len = cl->second;
             if (len.empty() || len.size() > 9 || len.find_first_not_of("0123456789") != std::string::npos) {
-                send(conn, error(400, "BAD_REQUEST", "Content-Length must be a whole number"));
+                send(conn, error(400, "BAD_REQUEST", "Content-Length must be a whole number", req.id));
                 return;
             }
             const size_t want = static_cast<size_t>(std::stoul(len));
             if (want > kMaxBody) {
-                send(conn, error(413, "PAYLOAD_TOO_LARGE", "request body is too large"));
+                send(conn, error(413, "PAYLOAD_TOO_LARGE", "request body is too large", req.id));
                 return;
             }
             while (body.size() < want) {
                 const ssize_t n = ::recv(conn, buf, sizeof(buf), 0);
                 if (n <= 0) {
-                    send(conn, error(400, "BAD_REQUEST", "request body ended early"));
+                    send(conn, error(400, "BAD_REQUEST", "request body ended early", req.id));
                     return;
                 }
                 body.append(buf, static_cast<size_t>(n));
@@ -394,9 +396,21 @@ private:
         }
     }
 
-    static Response error(int status, const char* code, const char* message) {
-        return Response::json(std::string(R"({"error":{"code":")") + code +
-                              R"(","message":")" + message + R"("}})", status);
+    // The same envelope as the endpoints' own errors, request id included, so
+    // a refusal made here can be found in the access log too. The id may come
+    // from the client's X-Request-Id header, hence the escaping.
+    static Response error(int status, const char* code, const char* message,
+                          const std::string& request_id) {
+        json::Writer w;
+        w.begin_object();
+        w.key("error");
+        w.begin_object();
+        w.field("code", code);
+        w.field("message", message);
+        w.field("requestId", request_id);
+        w.end_object();
+        w.end_object();
+        return Response::json(w.str(), status);
     }
 
     static Response invoke(const Handler& h, const Request& req) {
@@ -404,7 +418,7 @@ private:
             return h(req);
         } catch (const std::exception&) {
             // The message is deliberately not echoed: it can name internals.
-            return error(500, "INTERNAL_ERROR", "the server could not complete the request");
+            return error(500, "INTERNAL_ERROR", "the server could not complete the request", req.id);
         }
     }
 
@@ -413,22 +427,22 @@ private:
             const auto post = post_routes_.find(req.path);
             if (post == post_routes_.end()) {
                 if (routes_.count(req.path)) {
-                    Response r = error(405, "METHOD_NOT_ALLOWED", "this endpoint only accepts GET");
+                    Response r = error(405, "METHOD_NOT_ALLOWED", "this endpoint only accepts GET", req.id);
                     r.headers["Allow"] = "GET, HEAD";
                     return r;
                 }
-                return error(404, "NOT_FOUND", "no such endpoint");
+                return error(404, "NOT_FOUND", "no such endpoint", req.id);
             }
             // Requiring JSON also makes a cross-site form post fail its CORS
             // preflight, so a page on another origin cannot drive this endpoint.
             const auto ct = req.headers.find("content-type");
             if (ct == req.headers.end() || ct->second.rfind("application/json", 0) != 0)
-                return error(415, "UNSUPPORTED_MEDIA_TYPE", "send the body as application/json");
+                return error(415, "UNSUPPORTED_MEDIA_TYPE", "send the body as application/json", req.id);
             return invoke(post->second, req);
         }
 
         if (req.method != "GET" && req.method != "HEAD") {
-            Response r = error(405, "METHOD_NOT_ALLOWED", "only GET and POST are served");
+            Response r = error(405, "METHOD_NOT_ALLOWED", "only GET and POST are served", req.id);
             r.headers["Allow"] = "GET, HEAD, POST";
             return r;
         }
@@ -437,7 +451,7 @@ private:
         if (it != routes_.end()) return invoke(it->second, req);
 
         if (post_routes_.count(req.path)) {
-            Response r = error(405, "METHOD_NOT_ALLOWED", "this endpoint only accepts POST");
+            Response r = error(405, "METHOD_NOT_ALLOWED", "this endpoint only accepts POST", req.id);
             r.headers["Allow"] = "POST";
             return r;
         }
@@ -469,7 +483,7 @@ private:
             }
         }
 
-        return Response::json(R"({"error":{"code":"NOT_FOUND","message":"no such endpoint"}})", 404);
+        return error(404, "NOT_FOUND", "no such endpoint", req.id);
     }
 
     static void parse_target(const std::string& target, Request* req) {
