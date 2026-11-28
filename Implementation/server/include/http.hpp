@@ -258,16 +258,27 @@ public:
             cv_.notify_one();
         }
 
+        // Wake the workers from this thread, never from the signal handler.
+        // Taking the lock first means no worker can be between checking
+        // running_ and going to sleep, where it would miss this notify and
+        // the join below would wait for ever.
+        { std::lock_guard<std::mutex> lock(mutex_); }
         cv_.notify_all();
         for (auto& t : threads_) if (t.joinable()) t.join();
         if (listener_ >= 0) ::close(listener_);
         return true;
     }
 
+    /**
+     * Safe to call from a signal handler, so it does only two things that are:
+     * a lock-free atomic store, and shutdown(), which makes accept() return.
+     * listen_and_serve() then wakes the workers itself. A condition variable
+     * must not be touched here: notify_all can take a lock the interrupted
+     * thread already holds.
+     */
     void stop() {
         running_.store(false);
         if (listener_ >= 0) ::shutdown(listener_, SHUT_RDWR);
-        cv_.notify_all();
     }
 
 private:
@@ -519,6 +530,8 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     std::atomic<bool> running_ { true };
+    static_assert(std::atomic<bool>::is_always_lock_free,
+                  "stop() is called from a signal handler and needs a lock-free flag");
     std::atomic<unsigned long> counter_ { 1 };
     std::function<void(const std::string&)> log_;
 };
