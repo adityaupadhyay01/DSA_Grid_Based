@@ -31,7 +31,7 @@ Everything below runs from `Implementation/`.
 ```bash
 cd Implementation
 make            # builds the server, the tests and the CLI tools
-make test       # 13 engine tests and the JSON reader tests
+make test       # 14 engine tests and the JSON reader tests
 make bench      # writes engine/results.csv
 cd web && npm install && npm run build && cd ..
 make serve      # API and frontend together on http://127.0.0.1:8080
@@ -146,9 +146,10 @@ Test 10  no demo start or delivery point sits inside an obstacle
 Test 11  a drawn map is validated, then planned like any other
 Test 12  smoothing keeps a route safe and never lengthens it
 Test 13  smoothing collapses a clear diagonal and still bends at a gap
+Test 14  every OPEN list matches a reference under mixed inserts and extracts
 ```
 
-`make test-api` additionally runs end-to-end checks against a running server, including path traversal attempts against the static file server.
+`make test-api` additionally runs 102 end-to-end checks against a running server, including path traversal attempts against the static file server.
 
 ## Why C++ and not Python
 
