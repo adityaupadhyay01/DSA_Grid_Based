@@ -81,7 +81,7 @@ cd web && npm run dev        # terminal 2 — Vite on :5173, proxying to :8080
 ### The engine on its own
 
 ```bash
-make test        # engine tests (13) and JSON reader tests; needs nothing but g++
+make test        # engine tests (14) and JSON reader tests; needs nothing but g++
 make bench       # writes engine/results.csv
 ./bin/mission    # one mission end to end: A* distances, selection, ordering
 ```
@@ -171,7 +171,7 @@ Only the cross-structure test caught it.
 ## Tests
 
 ```bash
-make test        # 13 engine tests + the JSON reader suite — no Node, no network
+make test        # 14 engine tests + the JSON reader suite — no Node, no network
 make test-api    # 89 end-to-end checks against a running server (includes POST /api/route)
 cd web && npm run typecheck
 ```

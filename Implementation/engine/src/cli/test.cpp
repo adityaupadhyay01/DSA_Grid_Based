@@ -1,5 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
+#include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -337,6 +339,72 @@ int main() {
               "a hop through a diagonal pinch is refused");
         check(route::line_clear(pinch, pinch.index(0, 3), pinch.index(3, 3)),
               "a hop along an open row is allowed");
+    }
+
+    std::printf("\nTest 14: every OPEN list matches a reference under mixed inserts and extracts\n");
+    {
+        // Test 8 fills each heap and then drains it. A* never does that: it
+        // interleaves inserts and extracts, and that is where the mergeable
+        // heaps keep their hardest code, merging root lists and consolidating
+        // after a partial drain. This replays A*'s pattern at random against a
+        // plain multiset of the keys still waiting.
+        //
+        // Keys follow the rules A* guarantees and the bucket queue relies on:
+        // none falls below the last key extracted (or the first key inserted),
+        // and none is more than 2C above it. A quarter of them equal that floor
+        // exactly, so ties are common, as equal f-values are in a real search.
+        // The operation sequence depends only on keys, so every correct
+        // structure sees exactly the same one.
+        int wrong_key = 0, ghost = 0, wrong_counts = 0;
+        for (int w = 0; w < planner::structure_count(); ++w) {
+            const auto open = planner::make_open_list(w);
+            std::mt19937 rng(20261128u);
+            std::multiset<int> waiting;
+            std::vector<int> key_of;           // key of each cell id handed out
+            std::vector<char> queued;          // whether that cell id is still in
+            int floor_key = -1;                // -1 until the first insert
+            size_t inserts = 0, extracts = 0;
+            bool ok = true;
+
+            const auto extract_one = [&]() {
+                if (open->empty()) { ++ghost; return false; }      // ran dry early
+                const int cell = open->extract_min();
+                ++extracts;
+                if (cell < 0 || cell >= static_cast<int>(key_of.size()) || !queued[cell]) {
+                    ++ghost;                                        // twice, or never given
+                    return false;
+                }
+                queued[cell] = 0;
+                if (key_of[cell] != *waiting.begin()) { ++wrong_key; return false; }
+                waiting.erase(waiting.begin());
+                floor_key = key_of[cell];
+                return true;
+            };
+
+            for (int step = 0; step < 20000 && ok; ++step) {
+                if (waiting.empty() || rng() % 100 < 55) {
+                    const int base = floor_key < 0 ? 0 : floor_key;
+                    const int key = rng() % 4 == 0
+                        ? base
+                        : base + static_cast<int>(rng() % (2 * COST_MAX + 1));
+                    if (floor_key < 0) floor_key = key;
+                    const int cell = static_cast<int>(key_of.size());
+                    key_of.push_back(key);
+                    queued.push_back(1);
+                    open->insert(cell, key);
+                    ++inserts;
+                    waiting.insert(key);
+                } else {
+                    ok = extract_one();
+                }
+            }
+            while (ok && !waiting.empty()) ok = extract_one();
+            if (ok && !open->empty()) ++ghost;                      // kept something extra
+            if (open->inserts != inserts || open->extracts != extracts) ++wrong_counts;
+        }
+        check(wrong_key == 0, "all six return a smallest waiting key on every extract");
+        check(ghost == 0, "none returns a cell twice, one it was never given, or runs dry early");
+        check(wrong_counts == 0, "each structure's insert and extract counters match the operations");
     }
 
     std::printf("\n%s (%d failure%s)\n",

@@ -71,4 +71,9 @@ Test 13: smoothing collapses a clear diagonal and still bends at a gap
   [PASS] a hop through a diagonal pinch is refused
   [PASS] a hop along an open row is allowed
 
+Test 14: every OPEN list matches a reference under mixed inserts and extracts
+  [PASS] all six return a smallest waiting key on every extract
+  [PASS] none returns a cell twice, one it was never given, or runs dry early
+  [PASS] each structure's insert and extract counters match the operations
+
 ALL TESTS PASSED (0 failures)
