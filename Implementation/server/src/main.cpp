@@ -373,13 +373,29 @@ const char* env_or(const char* key, const char* fallback) {
     return (v && *v) ? v : fallback;
 }
 
+/**
+ * The whole text must be a whole number in [lo, hi]. atoi turned "abc" into
+ * port 0, which binds a random port while the banner prints :0, and turned
+ * "-1" workers into SIZE_MAX threads.
+ */
+bool parse_int_in(const std::string& text, int lo, int hi, int* out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    errno = 0;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    if (*end != '\0' || errno == ERANGE || v < lo || v > hi) return false;
+    *out = static_cast<int>(v);
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     std::string host = env_or("HOST", "127.0.0.1");
     std::string web = env_or("WEB_DIST", "");
-    int port = std::atoi(env_or("PORT", "8080"));
-    int workers = std::atoi(env_or("WORKERS", "4"));
+    std::string port_text = env_or("PORT", "8080");
+    std::string workers_text = env_or("WORKERS", "4");
+    int port = 0, workers = 0;
     bool healthcheck = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -391,10 +407,10 @@ int main(int argc, char** argv) {
             }
             return argv[++i];
         };
-        if (a == "--port") port = std::atoi(next("--port").c_str());
+        if (a == "--port") port_text = next("--port");
         else if (a == "--host") host = next("--host");
         else if (a == "--web") web = next("--web");
-        else if (a == "--workers") workers = std::atoi(next("--workers").c_str());
+        else if (a == "--workers") workers_text = next("--workers");
         else if (a == "--healthcheck") healthcheck = true;
         else if (a == "--help") {
             std::cout << "usage: server [--host H] [--port P] [--web DIR] [--workers N]\n"
@@ -404,6 +420,15 @@ int main(int argc, char** argv) {
             std::cerr << "unknown argument: " << a << "\n";
             return 2;
         }
+    }
+
+    if (!parse_int_in(port_text, 1, 65535, &port)) {
+        std::cerr << "port must be a whole number from 1 to 65535, got '" << port_text << "'\n";
+        return 2;
+    }
+    if (!parse_int_in(workers_text, 1, 256, &workers)) {
+        std::cerr << "workers must be a whole number from 1 to 256, got '" << workers_text << "'\n";
+        return 2;
     }
 
     if (healthcheck) return run_healthcheck(host, port);
