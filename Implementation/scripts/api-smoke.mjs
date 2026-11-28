@@ -335,9 +335,14 @@ async function main() {
     check(ready.json.engine.scenarios === 3 && ready.json.engine.structures === 6,
       '/health/ready counts maps and structures');
   } finally {
+    // `server.killed` only says the signal was sent, not that the process
+    // ended, so wait for the exit itself and kill it only if it never comes.
     server.kill('SIGTERM');
-    await sleep(250);
-    if (!server.killed) server.kill('SIGKILL');
+    for (let i = 0; i < 60 && !exited; i += 1) await sleep(50);
+    check(exited && server.exitCode === 0 && stdout.includes('shut down cleanly'),
+      'SIGTERM shuts the server down cleanly within three seconds',
+      exited ? `exit ${server.exitCode}` : 'still running');
+    if (!exited) server.kill('SIGKILL');
   }
 
   console.log(results.join('\n'));
