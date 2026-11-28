@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <chrono>
 #include <random>
+#include <string>
+#include <vector>
 #include "grid.hpp"
 #include "mission.hpp"
 

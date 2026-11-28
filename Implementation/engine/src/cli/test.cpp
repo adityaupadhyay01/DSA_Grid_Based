@@ -1,5 +1,7 @@
 #include <cstdio>
-#include <memory>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
 #include <vector>
 #include <cmath>
 #include "grid.hpp"

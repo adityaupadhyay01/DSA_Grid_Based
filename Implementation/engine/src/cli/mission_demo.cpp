@@ -5,6 +5,7 @@
 // then fixes the order they are served in.
 #include <cstdio>
 #include <chrono>
+#include <vector>
 #include "grid.hpp"
 #include "mission.hpp"
 

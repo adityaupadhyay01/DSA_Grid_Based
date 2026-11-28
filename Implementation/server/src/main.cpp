@@ -19,6 +19,7 @@
 //   GET /health/ready    the process can do useful work
 // ---------------------------------------------------------------------------
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
